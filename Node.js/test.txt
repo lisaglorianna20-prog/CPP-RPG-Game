@@ -1,0 +1,51 @@
+action_type:PAY, user_id: 4, amount: 300.00, target_transaction_id: NULL
+
+> Processing: PAY, User: 4, Amount: 300.00
+
+[INFO] [PAY] Starting transaction for User 4.
+[SQL] SELECT balance, credit_limit, current_points FROM Users WHERE user_id = 4;
+[INFO] Balance check: Current(500) + New(300) = 800 <= Limit(1000). Passed.
+[INFO] Point calculation: 300.00 * 0.01 = 3 points.
+[SQL] START TRANSACTION;
+[SQL] INSERT INTO Transactions (transaction_id, user_id, amount, status, point_change) 
+      VALUES (105, 4, 300.00, 'Paid', 3);
+[SQL] UPDATE Users SET balance = balance + 300.00, current_points = current_points + 3 WHERE user_id = 4;
+[SQL] COMMIT;
+[INFO] Transaction 105 completed successfully.
+
+--------------------------------------
+action_type:VOID, user_id: 2, amount: 0.00, target_transaction_id: 103
+
+> Processing: VOID, Target Transaction: 103
+
+[INFO] [VOID] Attempting to void transaction 103.
+[SQL] SELECT status, user_id, amount FROM Transactions WHERE transaction_id = 103;
+[INFO] Transaction Status is 'Pending'. Action allowed.
+[SQL] START TRANSACTION;
+[SQL] UPDATE Transactions SET status = 'Voided' WHERE transaction_id = 103;
+[SQL] UPDATE Users SET balance = balance - 200.00 WHERE user_id = 2;
+[SQL] COMMIT;
+[INFO] Transaction 103 has been VOIDED. Balance restored.
+
+--------------------------------------
+action_type:REFUND, user_id: 3, amount: 0.00, target_transaction_id: 102
+
+> Processing: REFUND, Target Transaction: 102
+
+[INFO] [REFUND] Attempting to refund transaction 102.
+[SQL] SELECT status, user_id, amount, point_change FROM Transactions WHERE transaction_id = 102;
+[INFO] Transaction is 'Paid'. Amount: 5000, Points Generated: 50.
+[INFO] Verifying user has enough points to rollback.
+[SQL] SELECT current_points FROM Users WHERE user_id = 3;
+[INFO] User has 1200 points. Deducting 50 points is safe.
+[SQL] START TRANSACTION;
+-- 1. 標記原交易為退款
+[SQL] UPDATE Transactions SET status = 'Refunded' WHERE transaction_id = 102;
+-- 2. 插入負向補償交易
+[SQL] INSERT INTO Transactions (transaction_id, user_id, amount, status, point_change, source_transaction_id) 
+      VALUES (106, 3, -5000.00, 'Refunded', -50, 102);
+-- 3. 更新使用者狀態
+[SQL] UPDATE Users SET balance = balance - 5000.00, current_points = current_points - 50 WHERE user_id = 3;
+[SQL] COMMIT;
+[INFO] Refund processed. Compensating Transaction 106 created.
+

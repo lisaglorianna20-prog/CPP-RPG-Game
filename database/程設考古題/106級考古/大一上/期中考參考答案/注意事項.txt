@@ -1,0 +1,1 @@
+第二題，盡量用Dev c++去執行，使用vistual stdio產品部分會出錯
